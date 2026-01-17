@@ -1,0 +1,47 @@
+{
+  "name": "file2site",
+  "version": "0.1.4",
+  "description": "Zero-config CLI that turns a single Markdown or HTML file into a beautiful live website.",
+  "type": "module",
+  "bin": {
+    "file2site": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "public",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "rimraf dist && tsc --outDir dist --noEmit false && node -e \"const fs=require('fs');const p='dist/cli.js';const d=fs.readFileSync(p,'utf8');if(!d.startsWith('#!/usr/bin/env node')){fs.writeFileSync(p,'#!/usr/bin/env node\\n'+d);}\"",
+    "dev": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build && npm run typecheck"
+  },
+  "dependencies": {
+    "chokidar": "^3.6.0",
+    "commander": "^11.1.0",
+    "express": "^4.19.2",
+    "highlight.js": "^11.9.0",
+    "js-yaml": "^4.1.0",
+    "markdown-it": "^14.1.0",
+    "markdown-it-anchor": "^9.0.0",
+    "markdown-it-link-attributes": "^4.0.1",
+    "markdown-it-table-of-contents": "^0.6.0",
+    "markdown-it-task-lists": "^2.1.1",
+    "open": "^9.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.11.19",
+    "esbuild": "^0.20.2",
+    "rimraf": "^5.0.7",
+    "tsx": "^4.7.1",
+    "typescript": "^5.4.5"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "author": "Jaberio",
+  "license": "MIT"
+}
