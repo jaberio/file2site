@@ -115,16 +115,17 @@ program
         });
 
         const outputPath = getExportPath(resolvedPath, extension, ".pdf");
-        const urlForPdf = Array.isArray(server.urls) ? server.urls[0] : server.url;
+        
         try {
           await exportToPdf({
-            url: urlForPdf,
+            url: server.url,
             outputPath,
             waitForNetwork: true,
           });
         } finally {
           await server.close();
         }
+        
         return;
       }
 
@@ -159,9 +160,8 @@ program
 
       // Show QR code if requested
       if (options.qr) {
-        const urlForQr = Array.isArray(server.urls) ? server.urls[0] : server.url;
         console.log("\nScan to open on mobile:");
-        qrcode.generate(urlForQr, { small: true });
+        qrcode.generate(server.url, { small: true });
       }
 
       // Handle graceful shutdown
