@@ -1,0 +1,166 @@
+/* Code blocks and syntax highlighting */
+pre,
+code {
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+code {
+  background: var(--color-code-bg);
+  color: var(--color-danger);
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 13px;
+  border: 1px solid var(--color-border);
+}
+
+pre {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  padding: 16px 20px;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 24px 0;
+  border: 1px solid var(--color-border);
+  position: relative;
+  line-height: 1.6;
+}
+
+pre code {
+  background: transparent;
+  padding: 0;
+  border: none;
+  color: inherit;
+  font-size: 14px;
+}
+
+/* Copy button for code blocks */
+.copy-code-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 6px 12px;
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+  transition: all 0.2s;
+  color: var(--color-text-secondary);
+  font-weight: 500;
+  z-index: 10;
+}
+
+pre:hover .copy-code-button {
+  opacity: 1;
+}
+
+.copy-code-button:hover {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+.copy-code-button:active {
+  transform: scale(0.95);
+}
+
+.copy-code-button.copied {
+  color: var(--color-success);
+  border-color: var(--color-success);
+}
+
+/* Syntax highlighting (Modern VS Code-inspired) */
+.hljs {
+  display: block;
+  overflow-x: auto;
+  color: var(--color-text-primary);
+  background: transparent;
+}
+
+/* Comments - Green-gray */
+.hljs-comment,
+.hljs-quote {
+  color: #6a9955;
+  font-style: italic;
+}
+
+/* Keywords - Purple/Magenta */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-tag {
+  color: #c586c0;
+  font-weight: 500;
+}
+
+/* Function names - Yellow */
+.hljs-title,
+.hljs-section,
+.hljs-name {
+  color: #dcdcaa;
+  font-weight: 600;
+}
+
+/* Strings - Orange-red */
+.hljs-string,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+  color: #ce9178;
+}
+
+/* Numbers - Light green */
+.hljs-number,
+.hljs-literal,
+.hljs-regexp {
+  color: #b5cea8;
+}
+
+/* Variables - Light blue */
+.hljs-variable,
+.hljs-template-variable,
+.hljs-link {
+  color: #9cdcfe;
+}
+
+/* Functions - Yellow-green */
+.hljs-function {
+  color: #dcdcaa;
+}
+
+/* Attributes - Light blue */
+.hljs-attr,
+.hljs-attribute {
+  color: #9cdcfe;
+}
+
+/* Classes/Types - Teal */
+.hljs-class,
+.hljs-type {
+  color: #4ec9b0;
+}
+
+/* Operators - Light gray */
+.hljs-operator {
+  color: #d4d4d4;
+}
+
+/* Meta/Decorators - Blue-gray */
+.hljs-meta,
+.hljs-doctag {
+  color: #569cd6;
+}
+
+.hljs-deletion {
+  background-color: rgba(255, 0, 0, 0.1);
+  color: #f14c4c;
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 700;
+}

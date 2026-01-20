@@ -2,86 +2,194 @@ import express from "express";
 import { AddressInfo } from "node:net";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { renderMarkdown } from "./renderer/markdown.js";
 import yaml from "js-yaml";
 import { renderHtmlDocument } from "./renderer/html.js";
 import { watchFile } from "./watcher.js";
 import { openBrowser } from "./utils/openBrowser.js";
+import { sanitizeUserHtml } from "./utils/sanitizer.js";
+import { RenderError, InvalidCssFileError } from "./errors.js";
+import { Logger } from "./utils/logger.js";
+import { CSP } from "./constants.js";
+import { findAvailablePort } from "./utils/portUtils.js";
+import { getLocalIpAddress, getAllLocalIpAddresses } from "./utils/networkUtils.js";
 
+/**
+ * Options for rendering files to HTML
+ */
 export type RenderOptions = {
+  /** Whether to include live reload script */
   includeReload: boolean;
+  /** Fallback title if none found in content */
   titleFallback: string;
+  /** Optional custom CSS content */
+  customCss?: string;
+  /** Whether to enable dark mode toggle */
+  enableDarkMode?: boolean;
 };
 
+/**
+ * Options for starting the development server
+ */
 export type ServerOptions = {
+  /** Path to the file to serve */
   filePath: string;
+  /** Preferred port number (will find alternative if taken) */
   port?: number;
+  /** Whether to open browser automatically */
   openBrowser: boolean;
+  /** Fallback title for the page */
   titleFallback: string;
+  /** Optional custom CSS file path */
+  customCssPath?: string;
+  /** Whether to enable dark mode toggle */
+  enableDarkMode?: boolean;
+  /** Custom debounce delay for file watching (ms) */
+  debounceDelay?: number;
 };
+
+// Simple in-memory cache
+let renderCache: { path: string; mtime: number; html: string } | null = null;
+
+/**
+ * Invalidates the render cache
+ */
+export function invalidateCache(): void {
+  renderCache = null;
+}
 
 export async function renderFileToHtml(
   filePath: string,
   options: RenderOptions
 ): Promise<string> {
   const extension = getExtension(filePath);
+  
+  // Check cache
+  try {
+    const stats = await stat(filePath);
+    const mtime = stats.mtimeMs;
+    
+    if (renderCache && renderCache.path === filePath && renderCache.mtime === mtime && !options.customCss) {
+      Logger.verbose("Using cached render");
+      return renderCache.html;
+    }
+  } catch (error) {
+    Logger.debug("Cache check failed:", error);
+  }
+
   const themeCss = options.includeReload ? undefined : await readThemeCss();
 
   try {
     const source = await readFile(filePath, "utf8");
+    Logger.verbose(`Rendering ${extension} file...`);
 
     if (extension === ".md") {
       const result = renderMarkdown(source, options.titleFallback);
-      return renderHtmlDocument(result.html, {
+      const html = renderHtmlDocument(result.html, {
         title: result.title,
         includeReload: options.includeReload,
-        themeCss
+        themeCss,
+        customCss: options.customCss,
+        enableDarkMode: options.enableDarkMode,
+        tocHtml: result.toc,
       });
+      
+      // Update cache
+      if (!options.customCss) {
+        const stats = await stat(filePath);
+        renderCache = { path: filePath, mtime: stats.mtimeMs, html };
+      }
+      
+      return html;
     }
 
     if (extension === ".json") {
       const pretty = JSON.stringify(JSON.parse(source), null, 2);
       const result = renderMarkdown(`\`\`\`json\n${pretty}\n\`\`\``, options.titleFallback);
-      return renderHtmlDocument(result.html, {
+      const html = renderHtmlDocument(result.html, {
         title: result.title,
         includeReload: options.includeReload,
-        themeCss
+        themeCss,
+        customCss: options.customCss,
+        enableDarkMode: options.enableDarkMode,
+        tocHtml: result.toc,
       });
+      
+      if (!options.customCss) {
+        const stats = await stat(filePath);
+        renderCache = { path: filePath, mtime: stats.mtimeMs, html };
+      }
+      
+      return html;
     }
 
     if (extension === ".yaml" || extension === ".yml") {
       const parsed = yaml.load(source);
       const pretty = yaml.dump(parsed, { lineWidth: 120 });
       const result = renderMarkdown(`\`\`\`yaml\n${pretty}\n\`\`\``, options.titleFallback);
-      return renderHtmlDocument(result.html, {
+      const html = renderHtmlDocument(result.html, {
         title: result.title,
         includeReload: options.includeReload,
-        themeCss
+        themeCss,
+        customCss: options.customCss,
+        enableDarkMode: options.enableDarkMode,
+        tocHtml: result.toc,
       });
+      
+      if (!options.customCss) {
+        const stats = await stat(filePath);
+        renderCache = { path: filePath, mtime: stats.mtimeMs, html };
+      }
+      
+      return html;
     }
 
     if (extension === ".txt") {
       const result = renderMarkdown(`\`\`\`text\n${source}\n\`\`\``, options.titleFallback);
-      return renderHtmlDocument(result.html, {
+      const html = renderHtmlDocument(result.html, {
         title: result.title,
         includeReload: options.includeReload,
-        themeCss
+        themeCss,
+        customCss: options.customCss,
+        enableDarkMode: options.enableDarkMode,
+        tocHtml: result.toc,
       });
+      
+      if (!options.customCss) {
+        const stats = await stat(filePath);
+        renderCache = { path: filePath, mtime: stats.mtimeMs, html };
+      }
+      
+      return html;
     }
 
+    // HTML file - sanitize for security
+    const sanitized = sanitizeUserHtml(source);
     const title = options.titleFallback || basename(filePath);
-    const centered = `<div class=\"html-center\">${source}</div>`;
-    return renderHtmlDocument(centered, {
+    const centered = `<div class=\"html-center\">${sanitized}</div>`;
+    const html = renderHtmlDocument(centered, {
       title,
       includeReload: options.includeReload,
-      themeCss
+      themeCss,
+      customCss: options.customCss,
+      enableDarkMode: options.enableDarkMode,
     });
+    
+    if (!options.customCss) {
+      const stats = await stat(filePath);
+      renderCache = { path: filePath, mtime: stats.mtimeMs, html };
+    }
+    
+    return html;
   } catch (error) {
+    Logger.error("Render error:", error);
     return renderHtmlDocument(renderErrorBody(error), {
       title: "Error",
       includeReload: options.includeReload,
-      themeCss
+      themeCss,
+      customCss: options.customCss,
+      enableDarkMode: options.enableDarkMode,
     });
   }
 }
@@ -100,13 +208,35 @@ export async function startServer(options: ServerOptions): Promise<{
   url: string;
   close: () => Promise<void>;
 }> {
+  // Load custom CSS if provided
+  let customCss: string | undefined;
+  if (options.customCssPath) {
+    try {
+      customCss = await readFile(options.customCssPath, "utf8");
+      Logger.verbose(`Loaded custom CSS from ${options.customCssPath}`);
+    } catch (error) {
+      throw new InvalidCssFileError(options.customCssPath);
+    }
+  }
+
   let currentHtml = await renderFileToHtml(options.filePath, {
     includeReload: true,
-    titleFallback: options.titleFallback
+    titleFallback: options.titleFallback,
+    customCss,
+    enableDarkMode: options.enableDarkMode,
   });
 
   const app = express();
   const clients = new Set<express.Response>();
+
+  // Add security headers
+  app.use((_req, res, next) => {
+    res.setHeader("Content-Security-Policy", CSP.DEFAULT_POLICY);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.setHeader("X-XSS-Protection", "1; mode=block");
+    next();
+  });
 
   app.get("/", (_req, res) => {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -115,6 +245,38 @@ export async function startServer(options: ServerOptions): Promise<{
 
   app.get("/theme.css", (_req, res) => {
     res.sendFile(getThemeCssPath());
+  });
+
+  // Serve CSS files from public/css directory
+  app.get("/css/:filename", (req, res) => {
+    const filename = req.params.filename;
+    // Basic security: only allow .css files and prevent path traversal
+    if (!filename.endsWith('.css') || filename.includes('..')) {
+      res.status(404).send('Not found');
+      return;
+    }
+    const cssPath = resolve(getPublicDir(), 'css', filename);
+    res.sendFile(cssPath, (err) => {
+      if (err) {
+        res.status(404).send('CSS file not found');
+      }
+    });
+  });
+
+  // Serve JS files from public/js directory
+  app.get("/js/:filename", (req, res) => {
+    const filename = req.params.filename;
+    // Basic security: only allow .js files and prevent path traversal
+    if (!filename.endsWith('.js') || filename.includes('..')) {
+      res.status(404).send('Not found');
+      return;
+    }
+    const jsPath = resolve(getPublicDir(), 'js', filename);
+    res.sendFile(jsPath, (err) => {
+      if (err) {
+        res.status(404).send('JS file not found');
+      }
+    });
   });
 
   app.get("/__events", (req, res) => {
@@ -130,8 +292,12 @@ export async function startServer(options: ServerOptions): Promise<{
     });
   });
 
-  const server = await new Promise<import("node:http").Server>((resolve, reject) => {
-    const listener = app.listen(options.port ?? 0, () => resolve(listener));
+  const server = await new Promise<import("node:http").Server>(async (resolve, reject) => {
+    // Find available port with retry logic
+    const port = await findAvailablePort(options.port);
+    Logger.verbose(`Attempting to start server on port ${port}...`);
+    
+    const listener = app.listen(port, () => resolve(listener));
     listener.on("error", (error) => reject(error));
   });
 
@@ -142,31 +308,43 @@ export async function startServer(options: ServerOptions): Promise<{
     throw new Error("Unable to determine server port.");
   }
 
-  const url = `http://localhost:${port}`;
 
-  console.log(`File2Site running at ${url}`);
+  // Gather all private/local IPs (excluding localhost)
+  const allIps = getAllLocalIpAddresses();
+  const urls = allIps.map(ip => `http://${ip}:${port}`);
+  const mainUrl = urls[0] || `http://localhost:${port}`;
+
+  Logger.info(`File2Site running at:`);
+  urls.forEach(u => Logger.info(`  ${u}`));
+  Logger.info(`  http://localhost:${port}`);
+
   if (options.openBrowser) {
-    await openBrowser(url);
+    await openBrowser(mainUrl);
   }
 
   const watcher = watchFile(options.filePath, async () => {
     try {
+      // Invalidate cache on file change
+      invalidateCache();
       const nextHtml = await renderFileToHtml(options.filePath, {
         includeReload: true,
-        titleFallback: options.titleFallback
+        titleFallback: options.titleFallback,
+        customCss,
+        enableDarkMode: options.enableDarkMode,
       });
       currentHtml = nextHtml;
+      Logger.verbose("File changed, notifying clients...");
       for (const client of clients) {
         client.write("data: reload\n\n");
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.error(`File2Site: failed to re-render file: ${message}`);
+      Logger.error(`Failed to re-render file: ${message}`);
     }
-  });
+  }, { stabilityThreshold: options.debounceDelay });
 
   return {
-    url,
+    url: mainUrl,
     close: async (): Promise<void> => {
       await watcher.close();
       for (const client of clients) {
@@ -179,6 +357,10 @@ export async function startServer(options: ServerOptions): Promise<{
 
 const moduleDir =
   typeof __dirname === "string" ? __dirname : dirname(fileURLToPath(import.meta.url));
+
+function getPublicDir() {
+  return resolve(moduleDir, "../public");
+}
 
 function getThemeCssPath() {
   return resolve(moduleDir, "../public/theme.css");

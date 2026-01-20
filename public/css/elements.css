@@ -1,0 +1,92 @@
+/* Tables */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 32px 0;
+  font-size: 14px;
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+table thead {
+  background: var(--color-surface);
+}
+
+table thead th {
+  font-weight: 600;
+  text-align: left;
+}
+
+table tbody tr {
+  border-bottom: 1px solid var(--color-border);
+  transition: background 0.15s;
+}
+
+table tbody tr:hover {
+  background: var(--color-surface);
+}
+
+table tbody tr:last-child {
+  border-bottom: none;
+}
+
+table th,
+table td {
+  padding: 12px 16px;
+  text-align: left;
+  vertical-align: top;
+}
+
+table th {
+  color: var(--color-text-primary);
+  border-bottom: 2px solid var(--color-border);
+}
+
+table td {
+  color: var(--color-text-primary);
+}
+
+table td code {
+  font-size: 12px;
+}
+
+/* Images */
+img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  display: block;
+  margin: 32px 0;
+}
+
+/* Image captions */
+img + em {
+  display: block;
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  margin-top: -24px;
+  margin-bottom: 32px;
+}
+
+/* Task lists */
+.task-list-item {
+  list-style: none;
+  margin-left: -28px;
+  padding-left: 28px;
+}
+
+.task-list-item input[type="checkbox"] {
+  margin-right: 8px;
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-accent);
+}
+
+.task-list-item input[type="checkbox"]:checked {
+  accent-color: var(--color-success);
+}

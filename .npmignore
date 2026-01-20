@@ -8,3 +8,5 @@ yarn-error.log*
 *.ts
 README.html
 file2site-*.tgz
+IMPLEMENTATION_SUMMARY.md
+.env

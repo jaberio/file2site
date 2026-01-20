@@ -1,0 +1,122 @@
+/* Components */
+
+/* Callout boxes */
+.callout {
+  padding: 16px 20px;
+  margin: 24px 0;
+  border-radius: 8px;
+  border-left: 4px solid;
+}
+
+.callout-note {
+  background: rgba(9, 105, 218, 0.05);
+  border-color: var(--color-accent);
+}
+
+.callout-warning {
+  background: rgba(191, 135, 0, 0.05);
+  border-color: var(--color-warning);
+}
+
+.callout-danger {
+  background: rgba(207, 34, 46, 0.05);
+  border-color: var(--color-danger);
+}
+
+.callout-success {
+  background: rgba(26, 127, 55, 0.05);
+  border-color: var(--color-success);
+}
+
+/* Badges & Status indicators */
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+
+.badge-primary {
+  background: rgba(9, 105, 218, 0.15);
+  color: var(--color-accent);
+}
+
+.badge-success {
+  background: rgba(26, 127, 55, 0.15);
+  color: var(--color-success);
+}
+
+.badge-warning {
+  background: rgba(191, 135, 0, 0.15);
+  color: var(--color-warning);
+}
+
+.badge-danger {
+  background: rgba(207, 34, 46, 0.15);
+  color: var(--color-danger);
+}
+
+/* Footer */
+.site-footer {
+  border-top: 1px solid var(--color-border);
+  padding: 32px 64px;
+  margin-top: 80px;
+  background: var(--color-surface);
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.site-footer a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.site-footer a:hover {
+  text-decoration: underline;
+}
+
+/* Dark mode toggle button */
+.dark-mode-toggle {
+  position: fixed;
+  top: calc(var(--header-height) + 24px);
+  right: 24px;
+  z-index: 99;
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 2px 8px var(--color-shadow);
+}
+
+.dark-mode-toggle:hover {
+  background: var(--color-surface);
+  transform: scale(1.05);
+}
+
+.dark-mode-toggle:active {
+  transform: scale(0.95);
+}
+
+.dark-mode-toggle svg {
+  width: 20px;
+  height: 20px;
+  color: var(--color-text-primary);
+}
+
+body[data-theme="light"] .moon-icon {
+  display: none;
+}
+
+body[data-theme="dark"] .sun-icon {
+  display: none;
+}

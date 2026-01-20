@@ -1,0 +1,147 @@
+/* Typography */
+h1, h2, h3, h4, h5, h6 {
+  line-height: 1.25;
+  margin-top: 24px;
+  margin-bottom: 16px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  scroll-margin-top: calc(var(--header-height) + 24px);
+  position: relative;
+}
+
+h1 {
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin-top: 0;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+h2 {
+  font-size: 32px;
+  font-weight: 700;
+  margin-top: 48px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+h3 {
+  font-size: 24px;
+  margin-top: 32px;
+}
+
+h4 {
+  font-size: 20px;
+  margin-top: 24px;
+}
+
+h5 {
+  font-size: 18px;
+}
+
+h6 {
+  font-size: 16px;
+  color: var(--color-text-secondary);
+}
+
+/* Heading anchor links */
+.heading-anchor {
+  position: absolute;
+  left: -24px;
+  padding-right: 4px;
+  color: var(--color-accent);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+  font-weight: 400;
+}
+
+h1:hover .heading-anchor,
+h2:hover .heading-anchor,
+h3:hover .heading-anchor,
+h4:hover .heading-anchor,
+h5:hover .heading-anchor,
+h6:hover .heading-anchor {
+  opacity: 1;
+}
+
+.heading-anchor:hover {
+  opacity: 1 !important;
+}
+
+p {
+  margin: 16px 0;
+  line-height: 1.7;
+}
+
+strong {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+em {
+  font-style: italic;
+}
+
+a {
+  color: var(--color-accent);
+  text-decoration: none;
+  transition: color 0.15s;
+}
+
+a:hover {
+  color: var(--color-accent-hover);
+  text-decoration: underline;
+}
+
+a code {
+  color: inherit;
+}
+
+ul,
+ol {
+  padding-left: 28px;
+  margin: 16px 0;
+}
+
+li {
+  margin: 8px 0;
+  line-height: 1.7;
+}
+
+li > p {
+  margin: 8px 0;
+}
+
+/* Nested lists */
+li > ul,
+li > ol {
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+
+blockquote {
+  margin: 24px 0;
+  padding: 16px 20px;
+  border-left: 3px solid var(--color-accent);
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  border-radius: 6px;
+  font-size: 15px;
+}
+
+blockquote > *:first-child {
+  margin-top: 0;
+}
+
+blockquote > *:last-child {
+  margin-bottom: 0;
+}
+
+hr {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: 48px 0;
+}
