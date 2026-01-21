@@ -7,9 +7,9 @@ import { writeFile, readFile } from "node:fs/promises";
 import { exportToPdf } from "./utils/pdfExport.js";
 import { Logger } from "./utils/logger.js";
 import { LogLevel, SUPPORTED_EXTENSIONS, EXPORT } from "./constants.js";
-import { 
-  FileNotFoundError, 
-  IsDirectoryError, 
+import {
+  FileNotFoundError,
+  IsDirectoryError,
   UnsupportedExtensionError,
   InvalidPortError,
   InvalidCssFileError
@@ -115,7 +115,7 @@ program
         });
 
         const outputPath = getExportPath(resolvedPath, extension, ".pdf");
-        
+
         try {
           await exportToPdf({
             url: server.url,
@@ -125,7 +125,7 @@ program
         } finally {
           await server.close();
         }
-        
+
         return;
       }
 
@@ -133,14 +133,14 @@ program
       if (options.export) {
         const outputPath = getExportPath(resolvedPath, extension);
         Logger.info(`Exporting to ${outputPath}...`);
-        
+
         const html = await renderFileToHtml(resolvedPath, {
           includeReload: false,
           titleFallback: basename(resolvedPath),
           customCss,
           enableDarkMode: options.darkMode,
         });
-        
+
         await writeFile(outputPath, html, "utf8");
         Logger.success(`Exported: ${outputPath}`);
         return;
@@ -158,7 +158,7 @@ program
         debounceDelay,
       });
 
-      // Show QR code if requested
+      // Show QR code if requested - server.url now uses physical network IP
       if (options.qr) {
         console.log("\nScan to open on mobile:");
         qrcode.generate(server.url, { small: true });
@@ -179,10 +179,10 @@ program
 
     } catch (error) {
       if (error instanceof FileNotFoundError ||
-          error instanceof IsDirectoryError ||
-          error instanceof UnsupportedExtensionError ||
-          error instanceof InvalidPortError ||
-          error instanceof InvalidCssFileError) {
+        error instanceof IsDirectoryError ||
+        error instanceof UnsupportedExtensionError ||
+        error instanceof InvalidPortError ||
+        error instanceof InvalidCssFileError) {
         Logger.error(error.message);
       } else if (error instanceof Error) {
         Logger.error(`Error: ${error.message}`);
@@ -212,7 +212,7 @@ function getExportPath(filePath: string, extension: string, customExtension?: st
   if (customExtension) {
     return filePath.replace(new RegExp(`${extension}$`, "i"), customExtension);
   }
-  
+
   if (extension === ".md") {
     return filePath.replace(/\.md$/i, EXPORT.HTML_EXTENSION);
   }

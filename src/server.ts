@@ -13,7 +13,8 @@ import { RenderError, InvalidCssFileError } from "./errors.js";
 import { Logger } from "./utils/logger.js";
 import { CSP } from "./constants.js";
 import { findAvailablePort } from "./utils/portUtils.js";
-import { getLocalIpAddress, getAllLocalIpAddresses } from "./utils/networkUtils.js";
+import { getLocalIpAddress, getAllLocalIpAddresses, getAllNetworkInterfaces } from "./utils/networkUtils.js";
+import { safeResolve } from "./utils/pathValidator.js";
 
 /**
  * Options for rendering files to HTML
@@ -49,8 +50,31 @@ export type ServerOptions = {
   debounceDelay?: number;
 };
 
-// Simple in-memory cache
-let renderCache: { path: string; mtime: number; html: string } | null = null;
+/**
+ * Error message constants
+ */
+const ERROR_MESSAGES = {
+  NOT_FOUND: 'Not found',
+  CSS_NOT_FOUND: 'CSS file not found',
+  JS_NOT_FOUND: 'JS file not found',
+} as const;
+
+/**
+ * Enhanced cache structure that includes all render-affecting options
+ */
+type RenderCache = {
+  path: string;
+  mtime: number;
+  html: string;
+  customCss?: string;
+  enableDarkMode?: boolean;
+};
+
+// In-memory cache with proper invalidation
+let renderCache: RenderCache | null = null;
+
+// Theme CSS cache for performance
+let themeCssCache: string | null = null;
 
 /**
  * Invalidates the render cache
@@ -59,20 +83,76 @@ export function invalidateCache(): void {
   renderCache = null;
 }
 
+/**
+ * Checks if the cache is valid for the given options
+ */
+function isCacheValid(
+  filePath: string,
+  mtime: number,
+  options: RenderOptions
+): boolean {
+  return (
+    renderCache !== null &&
+    renderCache.path === filePath &&
+    renderCache.mtime === mtime &&
+    renderCache.customCss === options.customCss &&
+    renderCache.enableDarkMode === options.enableDarkMode
+  );
+}
+
+/**
+ * Updates the render cache
+ */
+async function updateCache(
+  filePath: string,
+  html: string,
+  options: RenderOptions
+): Promise<void> {
+  if (!options.customCss) {
+    const stats = await stat(filePath);
+    renderCache = {
+      path: filePath,
+      mtime: stats.mtimeMs,
+      html,
+      customCss: options.customCss,
+      enableDarkMode: options.enableDarkMode,
+    };
+  }
+}
+
+/**
+ * Creates render options for HTML document
+ */
+function createRenderOptions(
+  title: string,
+  options: RenderOptions,
+  themeCss?: string,
+  tocHtml?: string
+) {
+  return {
+    title,
+    includeReload: options.includeReload,
+    themeCss,
+    customCss: options.customCss,
+    enableDarkMode: options.enableDarkMode,
+    tocHtml,
+  };
+}
+
 export async function renderFileToHtml(
   filePath: string,
   options: RenderOptions
 ): Promise<string> {
   const extension = getExtension(filePath);
-  
-  // Check cache
+
+  // Check cache with proper validation
   try {
     const stats = await stat(filePath);
     const mtime = stats.mtimeMs;
-    
-    if (renderCache && renderCache.path === filePath && renderCache.mtime === mtime && !options.customCss) {
+
+    if (isCacheValid(filePath, mtime, options)) {
       Logger.verbose("Using cached render");
-      return renderCache.html;
+      return renderCache!.html;
     }
   } catch (error) {
     Logger.debug("Cache check failed:", error);
@@ -86,41 +166,22 @@ export async function renderFileToHtml(
 
     if (extension === ".md") {
       const result = renderMarkdown(source, options.titleFallback);
-      const html = renderHtmlDocument(result.html, {
-        title: result.title,
-        includeReload: options.includeReload,
-        themeCss,
-        customCss: options.customCss,
-        enableDarkMode: options.enableDarkMode,
-        tocHtml: result.toc,
-      });
-      
-      // Update cache
-      if (!options.customCss) {
-        const stats = await stat(filePath);
-        renderCache = { path: filePath, mtime: stats.mtimeMs, html };
-      }
-      
+      const html = renderHtmlDocument(
+        result.html,
+        createRenderOptions(result.title, options, themeCss, result.toc)
+      );
+      await updateCache(filePath, html, options);
       return html;
     }
 
     if (extension === ".json") {
       const pretty = JSON.stringify(JSON.parse(source), null, 2);
       const result = renderMarkdown(`\`\`\`json\n${pretty}\n\`\`\``, options.titleFallback);
-      const html = renderHtmlDocument(result.html, {
-        title: result.title,
-        includeReload: options.includeReload,
-        themeCss,
-        customCss: options.customCss,
-        enableDarkMode: options.enableDarkMode,
-        tocHtml: result.toc,
-      });
-      
-      if (!options.customCss) {
-        const stats = await stat(filePath);
-        renderCache = { path: filePath, mtime: stats.mtimeMs, html };
-      }
-      
+      const html = renderHtmlDocument(
+        result.html,
+        createRenderOptions(result.title, options, themeCss, result.toc)
+      );
+      await updateCache(filePath, html, options);
       return html;
     }
 
@@ -128,39 +189,21 @@ export async function renderFileToHtml(
       const parsed = yaml.load(source);
       const pretty = yaml.dump(parsed, { lineWidth: 120 });
       const result = renderMarkdown(`\`\`\`yaml\n${pretty}\n\`\`\``, options.titleFallback);
-      const html = renderHtmlDocument(result.html, {
-        title: result.title,
-        includeReload: options.includeReload,
-        themeCss,
-        customCss: options.customCss,
-        enableDarkMode: options.enableDarkMode,
-        tocHtml: result.toc,
-      });
-      
-      if (!options.customCss) {
-        const stats = await stat(filePath);
-        renderCache = { path: filePath, mtime: stats.mtimeMs, html };
-      }
-      
+      const html = renderHtmlDocument(
+        result.html,
+        createRenderOptions(result.title, options, themeCss, result.toc)
+      );
+      await updateCache(filePath, html, options);
       return html;
     }
 
     if (extension === ".txt") {
       const result = renderMarkdown(`\`\`\`text\n${source}\n\`\`\``, options.titleFallback);
-      const html = renderHtmlDocument(result.html, {
-        title: result.title,
-        includeReload: options.includeReload,
-        themeCss,
-        customCss: options.customCss,
-        enableDarkMode: options.enableDarkMode,
-        tocHtml: result.toc,
-      });
-      
-      if (!options.customCss) {
-        const stats = await stat(filePath);
-        renderCache = { path: filePath, mtime: stats.mtimeMs, html };
-      }
-      
+      const html = renderHtmlDocument(
+        result.html,
+        createRenderOptions(result.title, options, themeCss, result.toc)
+      );
+      await updateCache(filePath, html, options);
       return html;
     }
 
@@ -168,29 +211,18 @@ export async function renderFileToHtml(
     const sanitized = sanitizeUserHtml(source);
     const title = options.titleFallback || basename(filePath);
     const centered = `<div class=\"html-center\">${sanitized}</div>`;
-    const html = renderHtmlDocument(centered, {
-      title,
-      includeReload: options.includeReload,
-      themeCss,
-      customCss: options.customCss,
-      enableDarkMode: options.enableDarkMode,
-    });
-    
-    if (!options.customCss) {
-      const stats = await stat(filePath);
-      renderCache = { path: filePath, mtime: stats.mtimeMs, html };
-    }
-    
+    const html = renderHtmlDocument(
+      centered,
+      createRenderOptions(title, options, themeCss)
+    );
+    await updateCache(filePath, html, options);
     return html;
   } catch (error) {
     Logger.error("Render error:", error);
-    return renderHtmlDocument(renderErrorBody(error), {
-      title: "Error",
-      includeReload: options.includeReload,
-      themeCss,
-      customCss: options.customCss,
-      enableDarkMode: options.enableDarkMode,
-    });
+    return renderHtmlDocument(
+      renderErrorBody(error),
+      createRenderOptions("Error", options, themeCss)
+    );
   }
 }
 
@@ -229,6 +261,12 @@ export async function startServer(options: ServerOptions): Promise<{
   const app = express();
   const clients = new Set<express.Response>();
 
+  // Request logging middleware
+  app.use((req, _res, next) => {
+    Logger.verbose(`${req.method} ${req.url}`);
+    next();
+  });
+
   // Add security headers
   app.use((_req, res, next) => {
     res.setHeader("Content-Security-Policy", CSP.DEFAULT_POLICY);
@@ -247,36 +285,54 @@ export async function startServer(options: ServerOptions): Promise<{
     res.sendFile(getThemeCssPath());
   });
 
-  // Serve CSS files from public/css directory
+  // Serve CSS files from public/css directory with path validation
   app.get("/css/:filename", (req, res) => {
     const filename = req.params.filename;
-    // Basic security: only allow .css files and prevent path traversal
-    if (!filename.endsWith('.css') || filename.includes('..')) {
-      res.status(404).send('Not found');
+
+    // Validate file extension
+    if (!filename.endsWith('.css')) {
+      res.status(404).send(ERROR_MESSAGES.NOT_FOUND);
       return;
     }
-    const cssPath = resolve(getPublicDir(), 'css', filename);
-    res.sendFile(cssPath, (err) => {
-      if (err) {
-        res.status(404).send('CSS file not found');
-      }
-    });
+
+    try {
+      // Use safe path resolution to prevent traversal
+      const cssPath = safeResolve(getPublicDir(), `css/${filename}`);
+      res.sendFile(cssPath, (err) => {
+        if (err) {
+          Logger.debug(`CSS file not found: ${filename}`);
+          res.status(404).send(ERROR_MESSAGES.CSS_NOT_FOUND);
+        }
+      });
+    } catch (error) {
+      Logger.debug(`Path validation failed for CSS: ${filename}`);
+      res.status(404).send(ERROR_MESSAGES.NOT_FOUND);
+    }
   });
 
-  // Serve JS files from public/js directory
+  // Serve JS files from public/js directory with path validation
   app.get("/js/:filename", (req, res) => {
     const filename = req.params.filename;
-    // Basic security: only allow .js files and prevent path traversal
-    if (!filename.endsWith('.js') || filename.includes('..')) {
-      res.status(404).send('Not found');
+
+    // Validate file extension
+    if (!filename.endsWith('.js')) {
+      res.status(404).send(ERROR_MESSAGES.NOT_FOUND);
       return;
     }
-    const jsPath = resolve(getPublicDir(), 'js', filename);
-    res.sendFile(jsPath, (err) => {
-      if (err) {
-        res.status(404).send('JS file not found');
-      }
-    });
+
+    try {
+      // Use safe path resolution to prevent traversal
+      const jsPath = safeResolve(getPublicDir(), `js/${filename}`);
+      res.sendFile(jsPath, (err) => {
+        if (err) {
+          Logger.debug(`JS file not found: ${filename}`);
+          res.status(404).send(ERROR_MESSAGES.JS_NOT_FOUND);
+        }
+      });
+    } catch (error) {
+      Logger.debug(`Path validation failed for JS: ${filename}`);
+      res.status(404).send(ERROR_MESSAGES.NOT_FOUND);
+    }
   });
 
   app.get("/__events", (req, res) => {
@@ -287,8 +343,11 @@ export async function startServer(options: ServerOptions): Promise<{
     res.write("\n");
 
     clients.add(res);
+    Logger.verbose(`SSE client connected (${clients.size} total)`);
+
     req.on("close", () => {
       clients.delete(res);
+      Logger.verbose(`SSE client disconnected (${clients.size} remaining)`);
     });
   });
 
@@ -296,7 +355,7 @@ export async function startServer(options: ServerOptions): Promise<{
     // Find available port with retry logic
     const port = await findAvailablePort(options.port);
     Logger.verbose(`Attempting to start server on port ${port}...`);
-    
+
     const listener = app.listen(port, () => resolve(listener));
     listener.on("error", (error) => reject(error));
   });
@@ -308,49 +367,96 @@ export async function startServer(options: ServerOptions): Promise<{
     throw new Error("Unable to determine server port.");
   }
 
+  // Get all network interfaces with details
+  const networkInterfaces = getAllNetworkInterfaces(false); // Exclude virtual adapters
 
-  // Gather all private/local IPs (excluding localhost)
-  const allIps = getAllLocalIpAddresses();
-  const urls = allIps.map(ip => `http://${ip}:${port}`);
-  const mainUrl = urls[0] || `http://localhost:${port}`;
+  // Build URLs
+  const localhostUrl = `http://localhost:${port}`;
+  let mainUrl = localhostUrl;
 
-  Logger.info(`File2Site running at:`);
-  urls.forEach(u => Logger.info(`  ${u}`));
-  Logger.info(`  http://localhost:${port}`);
+  Logger.info(`\nFile2Site running at:`);
+  Logger.info(`  ${localhostUrl} (localhost)`);
+
+  // Show only the first physical network interface (if available)
+  if (networkInterfaces.length > 0) {
+    const primaryInterface = networkInterfaces[0]; // First physical interface
+    mainUrl = `http://${primaryInterface.address}:${port}`;
+    Logger.info(`  ${mainUrl} (${primaryInterface.name})`);
+  }
 
   if (options.openBrowser) {
     await openBrowser(mainUrl);
   }
 
+  // Race condition prevention for file watcher
+  let renderInProgress = false;
+  let pendingRender = false;
+
   const watcher = watchFile(options.filePath, async () => {
-    try {
-      // Invalidate cache on file change
-      invalidateCache();
-      const nextHtml = await renderFileToHtml(options.filePath, {
-        includeReload: true,
-        titleFallback: options.titleFallback,
-        customCss,
-        enableDarkMode: options.enableDarkMode,
-      });
-      currentHtml = nextHtml;
-      Logger.verbose("File changed, notifying clients...");
-      for (const client of clients) {
-        client.write("data: reload\n\n");
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      Logger.error(`Failed to re-render file: ${message}`);
+    // If a render is already in progress, mark that we need another render
+    if (renderInProgress) {
+      pendingRender = true;
+      return;
     }
+
+    // Process renders until no more are pending
+    do {
+      renderInProgress = true;
+      pendingRender = false;
+
+      try {
+        // Invalidate cache on file change
+        invalidateCache();
+        const nextHtml = await renderFileToHtml(options.filePath, {
+          includeReload: true,
+          titleFallback: options.titleFallback,
+          customCss,
+          enableDarkMode: options.enableDarkMode,
+        });
+        currentHtml = nextHtml;
+        Logger.verbose("File changed, notifying clients...");
+        for (const client of clients) {
+          try {
+            client.write("data: reload\n\n");
+          } catch (err) {
+            Logger.debug("Error notifying client:", err);
+          }
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        Logger.error(`Failed to re-render file: ${message}`);
+      } finally {
+        renderInProgress = false;
+      }
+    } while (pendingRender);
   }, { stabilityThreshold: options.debounceDelay });
 
   return {
     url: mainUrl,
     close: async (): Promise<void> => {
+      Logger.info("Shutting down server...");
+
+      // Close watcher first
       await watcher.close();
+
+      // Notify and close SSE clients
       for (const client of clients) {
-        client.end();
+        try {
+          client.write("data: shutdown\n\n");
+          client.end();
+        } catch (err) {
+          Logger.debug("Error closing client:", err);
+        }
       }
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      clients.clear();
+
+      // Close HTTP server with timeout
+      await Promise.race([
+        new Promise<void>((resolve) => server.close(() => resolve())),
+        new Promise<void>((resolve) => setTimeout(resolve, 5000))
+      ]);
+
+      Logger.success("Server closed");
     }
   };
 }
@@ -366,8 +472,17 @@ function getThemeCssPath() {
   return resolve(moduleDir, "../public/theme.css");
 }
 
-async function readThemeCss() {
-  return readFile(getThemeCssPath(), "utf8");
+async function readThemeCss(): Promise<string | undefined> {
+  try {
+    if (!themeCssCache) {
+      themeCssCache = await readFile(getThemeCssPath(), "utf8");
+      Logger.verbose("Theme CSS loaded and cached");
+    }
+    return themeCssCache;
+  } catch (error) {
+    Logger.warn("Failed to load theme.css, using linked version");
+    return undefined;
+  }
 }
 
 function renderErrorBody(error: unknown): string {
